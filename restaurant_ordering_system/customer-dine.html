@@ -498,8 +498,14 @@
                 applyClientBranding({ businessName: directRestName });
             }
 
-            // 2. Multi-Tenant: Load client info from URL param (?client=...)
-            clientId = params.get('client');
+            // 2. Multi-Tenant: Load client info from URL param (?client=... or ?userId=... or ?restId=...)
+            clientId = params.get('client') || params.get('userId') || params.get('clientId') || params.get('restId');
+            if (!clientId) {
+                try {
+                    const localRest = JSON.parse(localStorage.getItem('laance_restaurant'));
+                    if (localRest && localRest.id) clientId = localRest.id;
+                } catch(e) {}
+            }
             if (clientId) {
                 // 1. First check local storage
                 const users = JSON.parse(localStorage.getItem('laance_saas_users')) || [];

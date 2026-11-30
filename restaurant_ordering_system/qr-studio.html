@@ -543,13 +543,20 @@
 
             const users = JSON.parse(localStorage.getItem('laance_saas_users')) || [];
             const params = new URLSearchParams(window.location.search);
-            const clientParam = params.get('client');
-            if (clientParam) selectedClientId = clientParam;
+            const clientParam = params.get('client') || params.get('userId');
+            if (clientParam) {
+                selectedClientId = clientParam;
+            } else if (restaurant && restaurant.id) {
+                selectedClientId = restaurant.id;
+            } else if (users.length > 0) {
+                selectedClientId = users[0].id;
+            }
 
-            select.innerHTML = '<option value="">-- Choose Registered Restaurant --</option>' +
-                users.map(u => `<option value="${u.id}" ${u.id === selectedClientId ? 'selected' : ''}>${u.id} — ${u.businessName || u.name} (${u.phone})</option>`).join('');
+            select.innerHTML = '<option value="">-- Choose Registered Restaurant (User ID) --</option>' +
+                users.map(u => `<option value="${u.id}" ${u.id === selectedClientId ? 'selected' : ''}>[${u.id}] ${u.businessName || u.name} (${u.phone})</option>`).join('');
 
             if (selectedClientId) {
+                select.value = selectedClientId;
                 const found = users.find(u => u.id === selectedClientId);
                 if (found) applyClientToStand(found);
             }
@@ -604,6 +611,13 @@
             const origin = window.location.origin;
             const pathname = window.location.pathname;
             const basePath = pathname.substring(0, pathname.lastIndexOf('/') + 1);
+            if (!selectedClientId) {
+                if (restaurant && restaurant.id) selectedClientId = restaurant.id;
+                else {
+                    const users = JSON.parse(localStorage.getItem('laance_saas_users')) || [];
+                    if (users.length > 0) selectedClientId = users[0].id;
+                }
+            }
             const currentBistroName = document.getElementById('bistroName').textContent.trim();
             const restQuery = currentBistroName ? `&rest=${encodeURIComponent(currentBistroName)}` : '';
             const clientQuery = selectedClientId ? `&client=${encodeURIComponent(selectedClientId)}` : '';

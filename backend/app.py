@@ -82,10 +82,12 @@ def create_order():
         data = request.get_json(force=True)
 
         # Build order object
+        client_id = data.get("clientId") or data.get("client_id") or data.get("userId") or "DEFAULT"
+        restaurant_id = data.get("restaurantId") or data.get("restaurant_id") or client_id or "REST-01"
         order = {
             "order_id": data.get("orderId", f"ORD-{int(datetime.now().timestamp()) % 10000}"),
-            "client_id": data.get("clientId", "DEFAULT"),
-            "restaurant_id": data.get("restaurantId", "REST-01"),
+            "client_id": client_id,
+            "restaurant_id": restaurant_id,
             "restaurant_name": data.get("restaurantName", "Restaurant"),
             "table_no": data.get("tableNo", "Table 01"),
             "customer_phone": data.get("customerPhone", "N/A"),
@@ -127,6 +129,7 @@ def create_order():
                     {
                         "orderId": order["order_id"],
                         "clientId": order["client_id"],
+                        "userId": order["client_id"],
                         "restaurantId": order["restaurant_id"],
                         "restaurantName": order["restaurant_name"],
                         "tableNo": order["table_no"],

@@ -264,6 +264,14 @@
         .pill-active { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
         .pill-green { background: rgba(34, 197, 94, 0.25); color: #22c55e; border: 1px solid rgba(34, 197, 94, 0.5); }
         .pill-table { background: rgba(212, 175, 55, 0.15); color: var(--accent-gold-bright); border: 1px solid rgba(212, 175, 55, 0.3); font-weight: 800; }
+        .pill-user {
+            background: rgba(59, 130, 246, 0.18);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.45);
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+        }
 
         /* WhatsApp Dispatcher Column */
         .wa-column {
@@ -452,6 +460,13 @@
             <div>
                 <span class="step-tag">STAGE 5 OF 5 • LIVE KITCHEN &amp; LEDGER OPERATIONS</span>
                 <h1 class="page-title">Live Kitchen Screen &amp; Sheets Dispatcher</h1>
+                <div style="display:flex; align-items:center; gap:0.6rem; margin-top:0.6rem; flex-wrap:wrap;">
+                    <span style="font-size:0.78rem; color:#9ca3af; font-weight:700;">FILTER BY USER ID:</span>
+                    <select id="clientFilterSelect" onchange="onClientFilterChange(this.value)" style="background:#13131c; border:1px solid #3b82f6; color:#60a5fa; border-radius:8px; padding:0.35rem 0.8rem; font-size:0.82rem; font-weight:700; font-family:'JetBrains Mono', monospace; cursor:pointer;">
+                        <option value="">🌐 ALL USER IDs &amp; RESTAURANTS</option>
+                    </select>
+                    <span id="activeUserBadge" class="pill-badge pill-user" style="font-size:0.72rem;">SHOWING ALL CLIENTS</span>
+                </div>
             </div>
             <div style="display:flex; gap:0.8rem; align-items:center; flex-wrap:wrap;">
                 <button class="btn-pill-sm btn-gold" id="btnSoundToggle" onclick="toggleKitchenSound()">
@@ -532,6 +547,7 @@
                             <tr>
                                 <th>#</th>
                                 <th>Order ID</th>
+                                <th>User / Client ID</th>
                                 <th>Table</th>
                                 <th>Customer Mobile</th>
                                 <th>Items Ordered</th>
@@ -619,6 +635,8 @@ Generating 12:00 AM Report Preview...
         const INITIAL_ORDERS = [
             {
                 orderId: "ORD-8921",
+                clientId: "USR-0001",
+                userId: "USR-0001",
                 restaurantId: "REST-PARIS-01",
                 tableNo: "Table 01",
                 customerPhone: "+91 98460 55412",
@@ -629,6 +647,8 @@ Generating 12:00 AM Report Preview...
             },
             {
                 orderId: "ORD-8914",
+                clientId: "USR-0001",
+                userId: "USR-0001",
                 restaurantId: "REST-PARIS-01",
                 tableNo: "Table 03",
                 customerPhone: "+91 94471 22890",
@@ -675,6 +695,9 @@ Generating 12:00 AM Report Preview...
 
             // Load orders (filtered by client if specified)
             loadOrders();
+
+            // Populate User ID filter dropdown
+            initClientFilterDropdown();
 
             lastKnownOrderCount = orders.length;
             renderAll();
@@ -727,12 +750,15 @@ Generating 12:00 AM Report Preview...
                         console.log('⚡ PUSHER: New order received!', orderData);
 
                         // If filtering by client, only show matching orders
-                        if (activeClientId && orderData.clientId !== activeClientId) return;
+                        const incomingClient = orderData.clientId || orderData.userId;
+                        if (activeClientId && incomingClient && incomingClient !== activeClientId) return;
 
                         // Convert Pusher data to our order format
+                        const clientVal = incomingClient || 'DEFAULT';
                         const newOrder = {
                             orderId: orderData.orderId,
-                            clientId: orderData.clientId || 'DEFAULT',
+                            clientId: clientVal,
+                            userId: clientVal,
                             restaurantId: orderData.restaurantId || restaurant.id,
                             tableNo: orderData.tableNo,
                             customerPhone: orderData.customerPhone,
@@ -942,7 +968,8 @@ Generating 12:00 AM Report Preview...
 
         function showLiveOrderBanner(o) {
             const banner = document.getElementById('liveOrderAlertBanner');
-            document.getElementById('alertBannerTitle').textContent = `🚨 NEW INCOMING ORDER! ${o.tableNo} (#${o.orderId})`;
+            const userDisplay = o.clientId || o.userId || o.restaurantId || 'DEFAULT';
+            document.getElementById('alertBannerTitle').textContent = `🚨 NEW ORDER! [${userDisplay}] - ${o.tableNo} (#${o.orderId})`;
             document.getElementById('alertBannerSubtitle').textContent = `${o.itemsSummary} · Total: ₹${Number(o.totalPrice).toFixed(2)}`;
             banner.style.display = 'flex';
         }
@@ -954,6 +981,7 @@ Generating 12:00 AM Report Preview...
         function printKOT(orderId) {
             const o = orders.find(x => x.orderId === orderId);
             if (!o) return;
+            const userDisplay = o.clientId || o.userId || o.restaurantId || 'DEFAULT';
             const printWindow = window.open('', '', 'width=420,height=580');
             printWindow.document.write(`
                 <html>
@@ -970,7 +998,7 @@ Generating 12:00 AM Report Preview...
                     <div class="center">
                         <h2>*** KITCHEN ORDER TICKET ***</h2>
                         <h3>${o.tableNo.toUpperCase()}</h3>
-                        <p>Order: <strong>#${o.orderId}</strong> &middot; Time: ${o.orderTime}</p>
+                        <p>User ID: <strong>${userDisplay}</strong> &middot; Order: <strong>#${o.orderId}</strong> &middot; Time: ${o.orderTime}</p>
                     </div>
                     <div class="line"></div>
                     <p><strong>ORDERED ITEMS:</strong><br>${o.itemsSummary.replace(/,/g, '<br>')}</p>
@@ -1131,17 +1159,19 @@ Generating 12:00 AM Report Preview...
         function renderTable() {
             const body = document.getElementById('sheetBody');
             if (orders.length === 0) {
-                body.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:2rem; color:#888;">No orders in Google Sheets yet. Click "+ Dine-in Order" to submit one!</td></tr>`;
+                body.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:2rem; color:#888;">No orders in Google Sheets yet. Click "+ Dine-in Order" to submit one!</td></tr>`;
                 return;
             }
 
             body.innerHTML = orders.map((o, index) => {
                 const pts = Math.floor(Number(o.totalPrice || 0) / 100);
                 const isReady = o.status.includes('Ready');
+                const userDisplay = o.clientId || o.userId || o.restaurantId || 'DEFAULT';
                 return `
                     <tr class="${index === 0 ? 'new-order-row' : ''}" style="${index === 0 ? 'background:rgba(212,175,55,0.06);' : ''}">
                         <td style="color:#666;">${orders.length - index}</td>
                         <td style="color:var(--accent-gold); font-weight:700;">${o.orderId}</td>
+                        <td><span class="pill-badge pill-user" title="Client / User ID: ${userDisplay}">👤 ${userDisplay}</span></td>
                         <td><span class="pill-badge pill-table">${o.tableNo}</span></td>
                         <td>${o.customerPhone || 'N/A'}</td>
                         <td style="max-width:240px; overflow:hidden; text-overflow:ellipsis;" title="${o.itemsSummary}">${o.itemsSummary}</td>
@@ -1170,12 +1200,16 @@ Generating 12:00 AM Report Preview...
             }
 
             feed.innerHTML = orders.map(o => {
-                const textMsg = `🔔 *NEW DINE-IN ORDER RECEIVED*\n📍 *Table:* ${o.tableNo}\n🆔 *Order ID:* #${o.orderId}\n🍽️ *Items:* ${o.itemsSummary}\n💰 *Total:* ₹${o.totalPrice}\n📱 *Customer:* ${o.customerPhone}\n⏱️ *Time:* ${o.orderTime}`;
+                const userDisplay = o.clientId || o.userId || o.restaurantId || 'DEFAULT';
+                const textMsg = `🔔 *NEW DINE-IN ORDER RECEIVED*\n👤 *User ID:* ${userDisplay}\n📍 *Table:* ${o.tableNo}\n🆔 *Order ID:* #${o.orderId}\n🍽️ *Items:* ${o.itemsSummary}\n💰 *Total:* ₹${o.totalPrice}\n📱 *Customer:* ${o.customerPhone}\n⏱️ *Time:* ${o.orderTime}`;
                 const waUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(textMsg)}`;
 
                 return `
                     <div class="chat-bubble">
-                        <div>🔔 <strong>NEW DINE-IN ORDER</strong></div>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <div>🔔 <strong>NEW DINE-IN ORDER</strong></div>
+                            <span class="pill-badge pill-user" style="font-size:0.65rem;">👤 ${userDisplay}</span>
+                        </div>
                         <div style="margin-top:0.3rem;">📍 <strong>${o.tableNo}</strong> | 🆔 #${o.orderId}</div>
                         <div style="color:#e0f2fe; margin-top:0.2rem;">🍽️ ${o.itemsSummary}</div>
                         <div style="font-weight:800; color:#fef08a; margin-top:0.3rem;">💰 Bill: ₹${o.totalPrice}</div>
@@ -1215,6 +1249,39 @@ Generating 12:00 AM Report Preview...
             window.open(waUrl, '_blank');
         }
 
+        function initClientFilterDropdown() {
+            const select = document.getElementById('clientFilterSelect');
+            if (!select) return;
+
+            const users = JSON.parse(localStorage.getItem('laance_saas_users')) || [];
+            
+            let opts = '<option value="">🌐 ALL USER IDs & RESTAURANTS</option>';
+            users.forEach(u => {
+                opts += `<option value="${u.id}" ${activeClientId === u.id ? 'selected' : ''}>[${u.id}] ${u.businessName || u.name}</option>`;
+            });
+            select.innerHTML = opts;
+            if (activeClientId) select.value = activeClientId;
+
+            updateActiveUserBadge();
+        }
+
+        function onClientFilterChange(val) {
+            activeClientId = val || null;
+            updateActiveUserBadge();
+            loadOrders();
+            renderAll();
+        }
+
+        function updateActiveUserBadge() {
+            const badge = document.getElementById('activeUserBadge');
+            if (!badge) return;
+            if (activeClientId) {
+                badge.textContent = `FILTERED: ${activeClientId}`;
+            } else {
+                badge.textContent = `SHOWING ALL CLIENTS`;
+            }
+        }
+
         function simulateNewOrder() {
             const randomTable = Math.floor(1 + Math.random() * 6);
             const randomId = 'ORD-' + Math.floor(1000 + Math.random() * 9000);
@@ -1229,6 +1296,8 @@ Generating 12:00 AM Report Preview...
 
             const newOrder = {
                 orderId: randomId,
+                clientId: activeClientId || (restaurant && restaurant.id) || "USR-0001",
+                userId: activeClientId || (restaurant && restaurant.id) || "USR-0001",
                 restaurantId: restaurant.id || "REST-PARIS-01",
                 tableNo: `Table 0${randomTable}`,
                 customerPhone: "+91 984" + Math.floor(1000000 + Math.random() * 9000000),
